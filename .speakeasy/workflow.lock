@@ -1,13 +1,13 @@
-speakeasyVersion: 1.802.0
+speakeasyVersion: 1.814.7
 sources:
     cloud:
         sourceNamespace: xapi
-        sourceRevisionDigest: sha256:193b7e6b3e7d1ea50a0cdaf650a2e17782c41148ad505fd6eb8bcb7783adf1e5
-        sourceBlobDigest: sha256:456d3157a788ca092df52b965e357892100befe8dc21fa1d9a730ae34c7fff17
+        sourceRevisionDigest: sha256:60674ef10e51f94185f8e581b5733344ddc99ff2222df89366309eee59244343
+        sourceBlobDigest: sha256:bae64aa46d49b05c4b62e567aa179b27f8bbe560e9db75d3f882de6fd36bbca3
         tags:
             - latest
             - main
-            - 3.0.0-beta.126
+            - 3.0.0-beta.139
     local:
         sourceNamespace: xapi
         sourceRevisionDigest: sha256:22ac5fa45f8a149986459f020e3272b727a32b0c6a7078e5c0b371bf7939e7d6
@@ -20,10 +20,10 @@ targets:
     csharp-9:
         source: cloud
         sourceNamespace: xapi
-        sourceRevisionDigest: sha256:193b7e6b3e7d1ea50a0cdaf650a2e17782c41148ad505fd6eb8bcb7783adf1e5
-        sourceBlobDigest: sha256:456d3157a788ca092df52b965e357892100befe8dc21fa1d9a730ae34c7fff17
+        sourceRevisionDigest: sha256:60674ef10e51f94185f8e581b5733344ddc99ff2222df89366309eee59244343
+        sourceBlobDigest: sha256:bae64aa46d49b05c4b62e567aa179b27f8bbe560e9db75d3f882de6fd36bbca3
         codeSamplesNamespace: xapi-dotnet9-code-samples
-        codeSamplesRevisionDigest: sha256:af502ef80d82397e2afbd612463a999bb033b8818251326dbd9c2773b81931a5
+        codeSamplesRevisionDigest: sha256:60575831d20bc1088cf11c571d999281630de328b15985d1c2771e0847b05a64
 workflow:
     workflowVersion: 1.0.0
     speakeasyVersion: latest

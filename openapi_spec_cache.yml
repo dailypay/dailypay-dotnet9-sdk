@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  version: 3.0.0-beta.126
+  version: 3.0.0-beta.139
   termsOfService: https://www.dailypay.com/en-us/legal/direct/dailypay-client-api-terms-of-use/
   title: DailyPay Rest API
   x-logo:
@@ -118,6 +118,7 @@ paths:
             - user:read
       parameters:
         - $ref: '#/components/parameters/job_id'
+        - $ref: '#/components/parameters/jobIncludes'
       responses:
         '200':
           $ref: '#/components/responses/Job200'
@@ -176,6 +177,7 @@ paths:
       - $ref: '#/components/parameters/filter.person.id'
       - $ref: '#/components/parameters/filter.organization.id'
       - $ref: '#/components/parameters/filter'
+      - $ref: '#/components/parameters/jobIncludes'
     get:
       tags:
         - Jobs
@@ -307,8 +309,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/Unexpected'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /rest/transfers/{transfer_id}:
     parameters:
       - $ref: '#/components/parameters/apiversion'
@@ -490,6 +496,8 @@ paths:
     parameters:
       - $ref: '#/components/parameters/apiversion'
       - $ref: '#/components/parameters/filter'
+      - $ref: '#/components/parameters/filter.name'
+      - $ref: '#/components/parameters/filter.name.fuzzy'
     get:
       summary: List organizations
       description: Get organizations with an optional filter
@@ -719,6 +727,17 @@ components:
         type: string
         format: uuid
         example: aa860051-c411-4709-9685-c1b716df611b
+    jobIncludes:
+      name: include
+      in: query
+      description: |
+        A comma-separated list of related resources to add to the response.
+
+        The supported value is `earnings_balance_accounts`, which adds the earnings balance account of each job's person to `included`. A person with no earnings balance account is left out. Other values are ignored.
+      required: false
+      schema:
+        type: string
+        example: earnings_balance_accounts
     filter.external_identifiers.primary_identifier:
       name: filter[external_identifiers.primary_identifier]
       in: query
@@ -940,6 +959,22 @@ components:
         example: 123e4567-e89b-12d3-a456-426614174000
         readOnly: true
         type: string
+    filter.name:
+      name: filter[name]
+      in: query
+      description: Limit the results to organizations whose name matches, ignoring case. Separate several values with commas to match any of them. A name that itself contains a comma can only be matched with %. A value ending with % matches names that start with the rest, one starting with % matches names that end with it, and one wrapped in % (such as %acme%) matches names that contain it. Send % URL-encoded as %25.
+      required: false
+      schema:
+        type: string
+        example: DailyPay
+    filter.name.fuzzy:
+      name: filter[name][fuzzy]
+      in: query
+      description: Limit the results to organizations whose name contains text close to the value, ignoring case and punctuation. One edit (a character added, dropped or changed) is tolerated for every four letters or digits of the value. The value can be at most 100 characters long, spaces and punctuation included.
+      required: false
+      schema:
+        type: string
+        example: dailpay
     person_id:
       name: person_id
       description: Unique ID of the person
@@ -1164,304 +1199,6 @@ components:
           $ref: '#/components/schemas/JobLinks'
         relationships:
           $ref: '#/components/schemas/JobRelationships'
-    JobData:
-      type: object
-      required:
-        - data
-      properties:
-        data:
-          $ref: '#/components/schemas/JobResource'
-    BadRequestCodes:
-      type: object
-      required:
-        - code
-      properties:
-        code:
-          description: A code that indicates what went wrong. Please consider this an open enum, where new codes may be added over time.
-          example: INVALID_PARAMETERS
-          type: string
-          x-go-type: string
-          x-enumDescriptions:
-            INVALID_USER_INPUT: The server was unable to understand the request. Check for syntax or structural errors.
-            INVALID_PARAMETERS: Missing or invalid request parameters provided. See the `details` field for specifics.
-            INVALID_IDEMPOTENCY_KEY: Idempotency key was used for a dissimilar request.  Request payloads must be identical when reusing an idempotency key.
-            INVALID_RESOURCE_LINK: The target resource URI is missing or invalid.
-            INVALID_VERSION_HEADER: Request contained an API version header that is not supported
-            INVALID_FILTER_QUERY: The filter query is malformed.
-            INVALID_FILTER_FIELD: Filter query is valid, but contains a field that is unsupported for this resource
-            INVALID_FILTER_VALUE: Filter query is valid, but contains a value in a format that is unsupported for the associated field
-            INVALID_FIELD_OPERATION: Indicates an filter operation that is not supported for the field
-    Error:
-      type: object
-      required:
-        - status
-        - detail
-        - meta
-        - links
-      properties:
-        status:
-          description: The HTTP status code for the error.
-          example: '400'
-          type: string
-        detail:
-          description: A message that explains the meaning of the error code. Developers are advised not to make programmatic use of this value, as it may change
-          example: The request failed because it was not in the correct format or did not contain valid data.
-          type: string
-        links:
-          description: A list of links to resources that may be helpful in resolving the error.
-          type: object
-          x-go-type-name: ErrorLinks
-          properties:
-            about:
-              type: string
-              format: uri
-              example: https://developer.dailypay.com/tag/Errors
-        source:
-          description: Location in the request that may have caused the error.
-          type: object
-          x-go-type-name: ErrorSource
-          properties:
-            parameter:
-              description: The name of the parameter that caused the error.
-              example: filter[first_name]
-              type: string
-            pointer:
-              description: A JSON Pointer to the location in the request that caused the error.
-              example: /data/attributes/first_name
-              type: string
-            header:
-              description: The name of the header that caused the error.
-              example: Accept
-              type: string
-        meta:
-          x-go-type-name: ErrorMeta
-          description: Additional information about the error.
-          type: object
-          properties:
-            request_id:
-              description: A UUID for the originating request.
-              example: 3c526bf4-f3c0-4c4a-a4cb-95f7db8b3bbe
-              type: string
-            trace_id:
-              description: An ID used for tracing purposes.
-              example: '4016616108459136584'
-              type: string
-    ErrorBadRequestError:
-      allOf:
-        - $ref: '#/components/schemas/BadRequestCodes'
-        - $ref: '#/components/schemas/Error'
-    ErrorBadRequest:
-      type: object
-      required:
-        - errors
-      properties:
-        errors:
-          description: A list of errors that occurred.
-          type: array
-          items:
-            $ref: '#/components/schemas/ErrorBadRequestError'
-    ErrorUnauthorizedError:
-      allOf:
-        - $ref: '#/components/schemas/Error'
-        - type: object
-          required:
-            - code
-          properties:
-            code:
-              description: A code that indicates what went wrong.
-              example: INVALID_TOKEN
-              type: string
-              enum:
-                - INVALID_TOKEN
-                - UNAUTHORIZED
-              x-enumDescriptions:
-                INVALID_TOKEN: Provided token is missing, expired, revoked, or otherwise invalid.
-                UNAUTHORIZED: Authentication has not been provided or is invalid.
-    ErrorUnauthorized:
-      type: object
-      required:
-        - errors
-      properties:
-        errors:
-          description: A list of errors that occurred.
-          type: array
-          items:
-            $ref: '#/components/schemas/ErrorUnauthorizedError'
-    ErrorForbiddenError:
-      allOf:
-        - $ref: '#/components/schemas/Error'
-        - type: object
-          required:
-            - code
-          properties:
-            code:
-              description: A code that indicates what went wrong.
-              example: FORBIDDEN
-              type: string
-              enum:
-                - FORBIDDEN
-              x-enumDescriptions:
-                FORBIDDEN: Requester is not allowed to access this resource or endpoint
-    ErrorForbidden:
-      type: object
-      required:
-        - errors
-      properties:
-        errors:
-          description: A list of errors that occurred.
-          type: array
-          items:
-            $ref: '#/components/schemas/ErrorForbiddenError'
-    ErrorNotFoundError:
-      allOf:
-        - $ref: '#/components/schemas/Error'
-        - type: object
-          required:
-            - code
-          properties:
-            code:
-              description: A code that indicates what went wrong.
-              example: RECORD_NOT_FOUND
-              type: string
-              enum:
-                - RECORD_NOT_FOUND
-                - NOT_FOUND
-              x-enumDescriptions:
-                RECORD_NOT_FOUND: Could not find a record with the provided ID
-                NOT_FOUND: Could not find resources matching the query parameters
-    ErrorNotFound:
-      type: object
-      required:
-        - errors
-      properties:
-        errors:
-          description: A list of errors that occurred.
-          type: array
-          items:
-            $ref: '#/components/schemas/ErrorNotFoundError'
-    ErrorUnexpectedError:
-      allOf:
-        - $ref: '#/components/schemas/Error'
-        - type: object
-          required:
-            - code
-          properties:
-            code:
-              description: A code that indicates what went wrong.
-              example: UNEXPECTED_ERROR
-              type: string
-              enum:
-                - UNEXPECTED_ERROR
-              x-enumDescriptions:
-                UNEXPECTED_ERROR: This one is on us. Something unexpected went wrong
-    ErrorUnexpected:
-      type: object
-      required:
-        - errors
-      properties:
-        errors:
-          description: A list of errors that occurred.
-          type: array
-          items:
-            $ref: '#/components/schemas/ErrorUnexpectedError'
-    JobUpdateData:
-      type: object
-      required:
-        - data
-      properties:
-        data:
-          type: object
-          x-go-type-name: JobUpdateResource
-          x-speakeasy-name-override: JobUpdateResource
-          description: A job describes the financial relationship between a person and an organization.
-          required:
-            - type
-            - id
-          properties:
-            type:
-              type: string
-              const: jobs
-            id:
-              type: string
-              format: uuid
-              example: e9d84b0d-92ba-43c9-93bf-7c993313fa6f
-            relationships:
-              type: object
-              x-go-type-name: JobUpdateRelationships
-              x-speakeasy-name-override: JobUpdateRelationships
-              description: The relationships between the job and other resources, including the accounts to which paychecks from this job are deposited.
-              properties:
-                direct_deposit_default_depository:
-                  description: The `DEPOSITORY` account to which paychecks from this job will attempt to be deposited.
-                  allOf:
-                    - $ref: '#/components/schemas/AccountRelationship'
-                direct_deposit_default_card:
-                  description: The `CARD` account to which paychecks from this job will attempt to be deposited, if the `DEPOSITORY` account fails.
-                  allOf:
-                    - $ref: '#/components/schemas/AccountRelationship'
-            attributes:
-              type: object
-              x-go-type-name: JobUpdateAttributes
-              x-speakeasy-name-override: JobUpdateAttributes
-              properties:
-                activation_status:
-                  type: string
-                  enum:
-                    - DEACTIVATED
-                    - DEACTIVATION_PENDING
-                    - ACTIVATION_REQUIRED
-                    - ACTIVATION_UNDER_REVIEW
-                    - ACTIVATED
-                  examples:
-                    - DEACTIVATED
-                    - ACTIVATED
-                  x-enumDescriptions:
-                    DEACTIVATED: Job is no longer activated for DailyPay.
-                    DEACTIVATION_PENDING: Job is no longer activated for DailyPay, and deactivation is pending.
-                    ACTIVATION_REQUIRED: Job data is available but a person has not activated this Job for a DailyPay account.
-                    ACTIVATION_UNDER_REVIEW: Job data is available but a manual review step is underway.
-                    ACTIVATED: Job data is available and ready for use with DailyPay. A remainder pay account may still need to be configured by setting `default_paycheck_destinations`.
-                  description: |
-                    Activation is the process of verifying that data is available for a Job,  and that a person has verified their identity as the Person associated with the Job. Only paychecks from Jobs with `activated` status will contribute to an earnings balance account.
-
-                    To deactivate a job, update activation_status to `DEACTIVATED`.
-    ErrorJobUpdateError:
-      allOf:
-        - type: object
-          required:
-            - code
-          properties:
-            code:
-              description: A code that indicates what went wrong. Please consider this an open enum, where new codes may be added over time.
-              example: INVALID_PARAMETERS
-              type: string
-              x-go-type: string
-              x-enumDescriptions:
-                ACTIVE_JOB_REQUIRED: This job must have status ACTIVATED before setting a default bank or debit
-                INVALID_USER_INPUT: The server was unable to understand the request. Check for syntax or structural errors.
-                INVALID_PARAMETERS: Missing or invalid request parameters provided. See the `details` field for specifics.
-                INVALID_RESOURCE_LINK: The target resource URI is missing or invalid.
-                INVALID_VERSION_HEADER: Request contained an API version header that is not supported
-        - $ref: '#/components/schemas/Error'
-    JobUpdateError:
-      type: object
-      required:
-        - errors
-      properties:
-        errors:
-          description: A list of errors that occurred.
-          type: array
-          items:
-            $ref: '#/components/schemas/ErrorJobUpdateError'
-    JobsData:
-      type: object
-      required:
-        - data
-      properties:
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/JobResource'
     TransferDestinationCapability:
       type: object
       required:
@@ -1777,6 +1514,316 @@ components:
           $ref: '#/components/schemas/AccountLinks'
         relationships:
           $ref: '#/components/schemas/AccountRelationships'
+    JobData:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/JobResource'
+        included:
+          readOnly: true
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountResource'
+    BadRequestCodes:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          description: A code that indicates what went wrong. Please consider this an open enum, where new codes may be added over time.
+          example: INVALID_PARAMETERS
+          type: string
+          x-go-type: string
+          x-enumDescriptions:
+            INVALID_USER_INPUT: The server was unable to understand the request. Check for syntax or structural errors.
+            INVALID_PARAMETERS: Missing or invalid request parameters provided. See the `details` field for specifics.
+            INVALID_IDEMPOTENCY_KEY: Idempotency key was used for a dissimilar request.  Request payloads must be identical when reusing an idempotency key.
+            INVALID_RESOURCE_LINK: The target resource URI is missing or invalid.
+            INVALID_VERSION_HEADER: Request contained an API version header that is not supported
+            INVALID_FILTER_QUERY: The filter query is malformed.
+            INVALID_FILTER_FIELD: Filter query is valid, but contains a field that is unsupported for this resource
+            INVALID_FILTER_VALUE: Filter query is valid, but contains a value in a format that is unsupported for the associated field
+            INVALID_FIELD_OPERATION: Indicates an filter operation that is not supported for the field
+    Error:
+      type: object
+      required:
+        - status
+        - detail
+        - meta
+        - links
+      properties:
+        status:
+          description: The HTTP status code for the error.
+          example: '400'
+          type: string
+        detail:
+          description: A message that explains the meaning of the error code. Developers are advised not to make programmatic use of this value, as it may change
+          example: The request failed because it was not in the correct format or did not contain valid data.
+          type: string
+        links:
+          description: A list of links to resources that may be helpful in resolving the error.
+          type: object
+          x-go-type-name: ErrorLinks
+          properties:
+            about:
+              type: string
+              format: uri
+              example: https://developer.dailypay.com/tag/Errors
+        source:
+          description: Location in the request that may have caused the error.
+          type: object
+          x-go-type-name: ErrorSource
+          properties:
+            parameter:
+              description: The name of the parameter that caused the error.
+              example: filter[first_name]
+              type: string
+            pointer:
+              description: A JSON Pointer to the location in the request that caused the error.
+              example: /data/attributes/first_name
+              type: string
+            header:
+              description: The name of the header that caused the error.
+              example: Accept
+              type: string
+        meta:
+          x-go-type-name: ErrorMeta
+          description: Additional information about the error.
+          type: object
+          properties:
+            request_id:
+              description: A UUID for the originating request.
+              example: 3c526bf4-f3c0-4c4a-a4cb-95f7db8b3bbe
+              type: string
+            trace_id:
+              description: An ID used for tracing purposes.
+              example: '4016616108459136584'
+              type: string
+    ErrorBadRequestError:
+      allOf:
+        - $ref: '#/components/schemas/BadRequestCodes'
+        - $ref: '#/components/schemas/Error'
+    ErrorBadRequest:
+      type: object
+      required:
+        - errors
+      properties:
+        errors:
+          description: A list of errors that occurred.
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorBadRequestError'
+    ErrorUnauthorizedError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          required:
+            - code
+          properties:
+            code:
+              description: A code that indicates what went wrong.
+              example: INVALID_TOKEN
+              type: string
+              enum:
+                - INVALID_TOKEN
+                - UNAUTHORIZED
+                - UNAUTHORIZED_FILTER_QUERY
+              x-enumDescriptions:
+                INVALID_TOKEN: Provided token is missing, expired, revoked, or otherwise invalid.
+                UNAUTHORIZED: Authentication has not been provided or is invalid.
+                UNAUTHORIZED_FILTER_QUERY: The filter names a resource the token is not permitted to query.
+    ErrorUnauthorized:
+      type: object
+      required:
+        - errors
+      properties:
+        errors:
+          description: A list of errors that occurred.
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorUnauthorizedError'
+    ErrorForbiddenError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          required:
+            - code
+          properties:
+            code:
+              description: A code that indicates what went wrong.
+              example: FORBIDDEN
+              type: string
+              enum:
+                - FORBIDDEN
+              x-enumDescriptions:
+                FORBIDDEN: Requester is not allowed to access this resource or endpoint
+    ErrorForbidden:
+      type: object
+      required:
+        - errors
+      properties:
+        errors:
+          description: A list of errors that occurred.
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorForbiddenError'
+    ErrorNotFoundError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          required:
+            - code
+          properties:
+            code:
+              description: A code that indicates what went wrong.
+              example: RECORD_NOT_FOUND
+              type: string
+              enum:
+                - RECORD_NOT_FOUND
+                - NOT_FOUND
+              x-enumDescriptions:
+                RECORD_NOT_FOUND: Could not find a record with the provided ID
+                NOT_FOUND: Could not find resources matching the query parameters
+    ErrorNotFound:
+      type: object
+      required:
+        - errors
+      properties:
+        errors:
+          description: A list of errors that occurred.
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorNotFoundError'
+    ErrorUnexpectedError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          required:
+            - code
+          properties:
+            code:
+              description: A code that indicates what went wrong.
+              example: UNEXPECTED_ERROR
+              type: string
+              enum:
+                - UNEXPECTED_ERROR
+              x-enumDescriptions:
+                UNEXPECTED_ERROR: This one is on us. Something unexpected went wrong
+    ErrorUnexpected:
+      type: object
+      required:
+        - errors
+      properties:
+        errors:
+          description: A list of errors that occurred.
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorUnexpectedError'
+    JobUpdateData:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          x-go-type-name: JobUpdateResource
+          x-speakeasy-name-override: JobUpdateResource
+          description: A job describes the financial relationship between a person and an organization.
+          required:
+            - type
+            - id
+          properties:
+            type:
+              type: string
+              const: jobs
+            id:
+              type: string
+              format: uuid
+              example: e9d84b0d-92ba-43c9-93bf-7c993313fa6f
+            relationships:
+              type: object
+              x-go-type-name: JobUpdateRelationships
+              x-speakeasy-name-override: JobUpdateRelationships
+              description: The relationships between the job and other resources, including the accounts to which paychecks from this job are deposited.
+              properties:
+                direct_deposit_default_depository:
+                  description: The `DEPOSITORY` account to which paychecks from this job will attempt to be deposited.
+                  allOf:
+                    - $ref: '#/components/schemas/AccountRelationship'
+                direct_deposit_default_card:
+                  description: The `CARD` account to which paychecks from this job will attempt to be deposited, if the `DEPOSITORY` account fails.
+                  allOf:
+                    - $ref: '#/components/schemas/AccountRelationship'
+            attributes:
+              type: object
+              x-go-type-name: JobUpdateAttributes
+              x-speakeasy-name-override: JobUpdateAttributes
+              properties:
+                activation_status:
+                  type: string
+                  enum:
+                    - DEACTIVATED
+                    - DEACTIVATION_PENDING
+                    - ACTIVATION_REQUIRED
+                    - ACTIVATION_UNDER_REVIEW
+                    - ACTIVATED
+                  examples:
+                    - DEACTIVATED
+                    - ACTIVATED
+                  x-enumDescriptions:
+                    DEACTIVATED: Job is no longer activated for DailyPay.
+                    DEACTIVATION_PENDING: Job is no longer activated for DailyPay, and deactivation is pending.
+                    ACTIVATION_REQUIRED: Job data is available but a person has not activated this Job for a DailyPay account.
+                    ACTIVATION_UNDER_REVIEW: Job data is available but a manual review step is underway.
+                    ACTIVATED: Job data is available and ready for use with DailyPay. A remainder pay account may still need to be configured by setting `default_paycheck_destinations`.
+                  description: |
+                    Activation is the process of verifying that data is available for a Job,  and that a person has verified their identity as the Person associated with the Job. Only paychecks from Jobs with `activated` status will contribute to an earnings balance account.
+
+                    To deactivate a job, update activation_status to `DEACTIVATED`.
+    ErrorJobUpdateError:
+      allOf:
+        - type: object
+          required:
+            - code
+          properties:
+            code:
+              description: A code that indicates what went wrong. Please consider this an open enum, where new codes may be added over time.
+              example: INVALID_PARAMETERS
+              type: string
+              x-go-type: string
+              x-enumDescriptions:
+                ACTIVE_JOB_REQUIRED: This job must have status ACTIVATED before setting a default bank or debit
+                INVALID_USER_INPUT: The server was unable to understand the request. Check for syntax or structural errors.
+                INVALID_PARAMETERS: Missing or invalid request parameters provided. See the `details` field for specifics.
+                INVALID_RESOURCE_LINK: The target resource URI is missing or invalid.
+                INVALID_VERSION_HEADER: Request contained an API version header that is not supported
+        - $ref: '#/components/schemas/Error'
+    JobUpdateError:
+      type: object
+      required:
+        - errors
+      properties:
+        errors:
+          description: A list of errors that occurred.
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorJobUpdateError'
+    JobsData:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobResource'
+        included:
+          readOnly: true
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountResource'
     AccountData:
       type: object
       required:
@@ -1954,6 +2001,31 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ErrorAccountCreateError'
+    ErrorConflictError:
+      allOf:
+        - type: object
+          required:
+            - code
+          properties:
+            code:
+              description: A code that indicates what went wrong.
+              example: IDEMPOTENCY_KEY_LOCKED
+              type: string
+              x-go-type: string
+              x-enumDescriptions:
+                IDEMPOTENCY_KEY_LOCKED: The provided idempotency key is currently being used by another request.  This can happen if there are multiple simultaneous requests with the same idempotency key. It is safe to retry the request.
+                DEBIT_CARD_CREATION_IN_PROGRESS: Another debit card is being added for this person. It is safe to retry the request shortly.
+        - $ref: '#/components/schemas/Error'
+    ErrorConflict:
+      type: object
+      required:
+        - errors
+      properties:
+        errors:
+          description: A list of errors that occurred.
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorConflictError'
     TransferCreateAttributes:
       type: object
       required:
@@ -2349,30 +2421,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ErrorTransferCreateError'
-    ErrorConflictError:
-      allOf:
-        - type: object
-          required:
-            - code
-          properties:
-            code:
-              description: A code that indicates what went wrong.
-              example: IDEMPOTENCY_KEY_LOCKED
-              type: string
-              x-go-type: string
-              x-enumDescriptions:
-                IDEMPOTENCY_KEY_LOCKED: The provided idempotency key is currently being used by another request.  This can happen if there are multiple simultaneous requests with the same idempotency key. It is safe to retry the request.
-        - $ref: '#/components/schemas/Error'
-    ErrorConflict:
-      type: object
-      required:
-        - errors
-      properties:
-        errors:
-          description: A list of errors that occurred.
-          type: array
-          items:
-            $ref: '#/components/schemas/ErrorConflictError'
     PaycheckAttributes:
       type: object
       required:
@@ -2871,6 +2919,18 @@ components:
         application/vnd.api+json:
           schema:
             $ref: '#/components/schemas/AccountCreateError'
+    Conflict:
+      description: A conflict occurred with the current state of the resource
+      content:
+        application/vnd.api+json:
+          schema:
+            $ref: '#/components/schemas/ErrorConflict'
+    ServiceUnavailable:
+      description: A service is temporarily unavailable. It is safe to retry the request.
+      content:
+        application/vnd.api+json:
+          schema:
+            $ref: '#/components/schemas/ErrorUnexpected'
     Transfer200:
       description: Returns the newly created transfer object.
       content:
@@ -2889,12 +2949,6 @@ components:
         application/vnd.api+json:
           schema:
             $ref: '#/components/schemas/TransferCreateError'
-    Conflict:
-      description: A conflict occurred with the current state of the resource
-      content:
-        application/vnd.api+json:
-          schema:
-            $ref: '#/components/schemas/ErrorConflict'
     Paycheck200:
       description: Returns the paycheck object.
       content:
